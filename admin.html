@@ -4,52 +4,78 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quiz Admin</title>
 <style>
-:root{--bg:#f3f6f7;--card:#fff;--ink:#14262e;--muted:#5a6e76;--line:#cfdadd;--accent:#0b6e7f;--soft:#e8f2f4}
+:root{--bg:#f3f6f7;--card:#fff;--ink:#14262e;--muted:#5a6e76;--line:#cfdadd;--accent:#0b6e7f;--soft:#e8f2f4;--warn:#9a4b00;--warnbg:#fff4e5}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
 main{max-width:1150px;margin:auto;padding:24px 16px 60px}h1{font-size:1.7rem;margin:0}h2{font-size:1.2rem;margin:0 0 8px}h3{margin:8px 0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;margin:16px 0}
-input{font:inherit;padding:8px;border:1px solid var(--line);border-radius:5px;max-width:100%;background:white;color:#14262e}
+input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:5px;max-width:100%;background:white;color:#14262e}
 input[type=range]{padding:0;width:100%;accent-color:var(--accent)}
 button{font:600 14px system-ui;background:var(--accent);color:white;border:0;border-radius:5px;padding:9px 13px;cursor:pointer;margin:3px 4px 3px 0}
 button.secondary{background:#52666e}button:disabled{opacity:.5;cursor:wait}
 label{display:block;font-weight:600;margin:7px 0 3px}.muted{color:var(--muted);font-size:.9rem}.hide{display:none}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
 table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;border-bottom:1px solid var(--line);padding:9px;vertical-align:middle}th{background:#f7f9fa;white-space:nowrap}
 .scroll{overflow:auto}.question{padding:12px 0;border-top:1px solid var(--line)}
-.field{display:grid;grid-template-columns:minmax(140px,1.15fr) minmax(120px,.9fr) minmax(170px,1.25fr) minmax(125px,.8fr);gap:10px;align-items:end;margin:12px 0;padding:10px;background:#fafcfc;border:1px solid #e4ebed;border-radius:7px}
-.field input[type=number]{width:100%;min-width:0}.field label{font-size:.82rem;margin-top:0}.slider-value{font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
-.status{font-weight:600;margin:10px 0}.danger{color:#a33}.student-row.selected{background:var(--soft)}.empty{padding:18px;color:var(--muted);text-align:center}
-@media(max-width:760px){.field{grid-template-columns:1fr 1fr}.field .field-name{grid-column:1/-1}}
-@media(max-width:520px){main{padding:16px 10px 40px}.card{padding:13px}.field{grid-template-columns:1fr}.field .field-name{grid-column:auto}}
+.field{display:grid;grid-template-columns:minmax(150px,1fr) minmax(220px,1.6fr);gap:10px;align-items:start;margin:10px 0;padding:10px;background:#fafcfc;border:1px solid #e4ebed;border-radius:7px}
+.field .entry{display:flex;gap:8px}.field .entry input{flex:1;min-width:0}.field .entry select{width:140px}
+.hint{font-size:.85rem;color:var(--muted);margin-top:4px}.slider-value{font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.status{font-weight:600;margin:10px 0}.student-row.selected{background:var(--soft)}.empty{padding:18px;color:var(--muted);text-align:center}
+.pending{background:var(--warnbg);border-color:#e8c28a;color:var(--warn);font-weight:600}
+.need{color:var(--warn);font-weight:700}.edited{color:var(--accent);font-weight:700;font-size:.8rem}
+details{border-top:1px solid var(--line);padding:6px 0}summary{cursor:pointer;font-weight:700;padding:6px 0}
+.tolbox{display:grid;grid-template-columns:minmax(260px,2fr) auto;gap:16px;align-items:center}
+@media(max-width:760px){.field,.tolbox{grid-template-columns:1fr}}
+@media(max-width:520px){main{padding:16px 10px 40px}.card{padding:13px}.field .entry{flex-direction:column}.field .entry select{width:100%}}
 </style></head>
 <body><main>
 <h1>Simulation &amp; Optimization — Admin</h1>
-<p class="muted">Review submissions, edit accepted answers and physical-property data, then regrade stored submissions.</p>
+<p class="muted">Set one tolerance for the whole quiz, supply simulator reference answers in any unit, then regrade.</p>
 <section id="login" class="card">
 <label for="pw">Admin password</label><input id="pw" type="password" autocomplete="current-password">
 <button id="loginBtn">Log in</button><div id="loginMsg" class="status"></div>
 </section>
 <div id="app" class="hide">
+
+<section id="pendingBar" class="card pending hide">
+ Changes are saved but have not been applied to the stored submissions yet.
+ <button id="regradeNow">Regrade now</button> <span id="pendingMsg"></span>
+</section>
+
+<section class="card" id="tolSection">
+<h2>Universal tolerance</h2>
+<p class="muted">One relative tolerance applies to <strong>every answer field of every question</strong>, for the automatically calculated references and for the ones you enter yourself. An answer is correct when it lies within ± this percentage of the reference, after unit conversion.</p>
+<div class="tolbox">
+ <div><label for="tol">Relative tolerance: <span id="tolText" class="slider-value">5.0%</span></label>
+ <input id="tol" type="range" min="0" max="50" step="0.5" value="5"></div>
+ <div><button id="tolSave">Save tolerance</button><span id="tolMsg" class="muted"></span></div>
+</div>
+<p class="muted">New submissions use the saved value immediately. Stored submissions pick it up when you regrade. Values that are exactly zero (for example the dipole moment of a hydrocarbon) get a tiny fixed allowance so they can be answered at all.</p>
+</section>
+
 <section class="card" id="submissionsSection">
 <h2>Student submissions</h2>
-<p class="muted">All recorded submissions are listed here. Select Review to load that student's questions in the separate override section below.</p>
+<p class="muted">Select Review to load that student's questions below. "Manual review" counts questions that still need a simulator reference answer.</p>
 <div class="scroll"><table><thead><tr><th>Student</th><th>Student ID</th><th>Submitted</th><th>Auto marks</th><th>Manual review</th><th></th></tr></thead><tbody id="submissionRows"></tbody></table></div>
 <div id="submissionEmpty" class="empty hide">No student submissions were found.</div>
 </section>
+
 <section class="card" id="overridesSection">
-<h2>Individual question overrides</h2>
+<h2>Reference answers for individual questions</h2>
 <p id="selectedStudent" class="muted">Choose a student from the submissions section to inspect their answers.</p>
-<p class="muted">Set an accepted reference value and relative tolerance for each answer field. The slider is the relative tolerance (0–50%). Absolute tolerance is optional and uses the field's base units; it is useful for values close to zero.</p>
+<p class="muted">Type the value your simulator shows and pick <em>its</em> unit. The system converts it (including per-mass units such as kJ/kg·K) so you never convert by hand. Leave a field empty to use the automatic reference. The tolerance comes from the universal slider above.</p>
+<label style="font-weight:400"><input type="checkbox" id="onlyNeed"> Show only questions that still need a reference</label>
 <div id="questionList"></div>
 </section>
+
 <section class="card">
 <h2>Global component database</h2>
-<p class="muted">Edit physical-property data used by the model. Atom counts (carbon, hydrogen, oxygen, etc.) are intentionally omitted because they are formula-derived rather than adjustable property data.</p>
+<p class="muted">Correct physical-property data used by the automatic references. Enter each value in whichever unit you have. Atom counts are omitted because they follow from the formula. These edits never change which questions a student receives.</p>
 <div id="globalList"></div>
 </section>
+
 <section class="card">
 <h2>Regrading</h2>
-<p class="muted">After saving changes, run regrading to recalculate every stored submission and update the Answers and Summary sheets.</p>
+<p class="muted">Recalculates every stored submission with the current tolerance, reference answers and property data, and updates the Answers and Summary sheets.</p>
 <button id="regradeBtn">Regrade all submissions</button>
 <div id="regradeMsg" class="status"></div>
 </section>
@@ -57,17 +83,41 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;
 </main>
 <script>
 const ENDPOINT="https://script.google.com/macros/s/AKfycbwiz3iSLF5UZZWW-1FI7rzQsnriHum5kKcZZcJMpVFBoP2ame6xPuDpuV7bns-JADHDUw/exec";
-let password="", data=null, activeStudentId="";
+let password="", data=null, activeStudentId="", pending=false, tolRel=0.05;
+let previewers=[];
 const $=id=>document.getElementById(id);
 async function api(body){const r=await fetch(ENDPOINT,{method:"POST",body:JSON.stringify(body)});return r.json()}
 function el(tag,attrs={},text=""){const x=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>x.setAttribute(k,v));if(text!==undefined&&text!==null&&text!=="")x.textContent=text;return x}
 function formatTime(value){const d=new Date(value);return Number.isNaN(d.getTime())?String(value||"—"):d.toLocaleString()}
 function displayCount(value){return value===undefined||value===null||value===""?"—":value}
+
+// ---- unit conversion (the table comes from the server, so both sides always agree) ----
+const spec=(qty,u)=>((data.units||{})[qty]||[]).find(x=>x.u===u);
+const toBase=(qty,u,v,mw)=>{const s=spec(qty,u);return s?v*s.f*(s.mw?mw:1)+s.o:NaN};
+const fromBase=(qty,u,x,mw)=>{const s=spec(qty,u);return s?(x-s.o)/(s.f*(s.mw?mw:1)):NaN};
+const sig=x=>Number.isFinite(x)?String(Number(x.toPrecision(6))):"";
+function unitSelect(qty,initial){
+  const sel=el("select");(data.units[qty]||[]).forEach(u=>{if(u.u!=="")sel.appendChild(el("option",{value:u.u},u.u))});
+  sel.value=initial||data.base[qty]||""; if(!sel.options.length)sel.classList.add("hide"); return sel;
+}
+function setPending(on,msg){pending=on;$("pendingBar").classList.toggle("hide",!on);$("pendingMsg").textContent=msg||""}
+
 $("loginBtn").onclick=async()=>{
  password=$("pw").value;$("loginMsg").textContent="Checking…";
- try{const d=await api({action:"adminData",password});if(d.error)throw Error(d.error);data=d;$("login").classList.add("hide");$("app").classList.remove("hide");render();}
+ try{const d=await api({action:"adminData",password});if(d.error)throw Error(d.error);data=d;$("login").classList.add("hide");$("app").classList.remove("hide");setTol(d.tolerance);render();}
  catch(e){$("loginMsg").textContent=e.message||"Login failed."}
 };
+$("pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("loginBtn").click()});
+
+// ---- the one universal tolerance ----
+function setTol(rel){tolRel=Number(rel);$("tol").value=String(Math.round(tolRel*1000)/10);$("tolText").textContent=(tolRel*100).toFixed(1)+"%"}
+$("tol").oninput=()=>{tolRel=Number($("tol").value)/100;$("tolText").textContent=Number($("tol").value).toFixed(1)+"%";previewers.forEach(f=>f())};
+$("tolSave").onclick=async()=>{
+ $("tolSave").disabled=true;$("tolMsg").textContent=" Saving…";
+ try{const d=await api({action:"saveTolerance",password,rel:tolRel});if(d.error)throw Error(d.error);data.tolerance=d.tolerance;$("tolMsg").textContent=" Saved.";setPending(true,"Tolerance changed.")}
+ catch(e){$("tolMsg").textContent=" "+(e.message||"Could not save.")}finally{$("tolSave").disabled=false}
+};
+
 function render(){renderSubmissions();renderQuestions();renderGlobals();}
 function renderSubmissions(){
  const body=$("submissionRows");body.innerHTML="";
@@ -76,61 +126,127 @@ function renderSubmissions(){
  students.forEach(s=>{
   const row=el("tr",{class:"student-row"+(s.id===activeStudentId?" selected":"")});
   row.appendChild(el("td",{},s.name||"—"));row.appendChild(el("td",{},s.id));row.appendChild(el("td",{},formatTime(s.time)));
-  row.appendChild(el("td",{},`${displayCount(s.marks)} / ${displayCount(s.total)}`));row.appendChild(el("td",{},displayCount(s.manual)));
+  row.appendChild(el("td",{},`${displayCount(s.marks)} / ${displayCount(s.total)}`));
+  const m=el("td",{},displayCount(s.manual));if(Number(s.manual)>0)m.className="need";row.appendChild(m);
   const action=el("td");const review=el("button",{},"Review");review.onclick=()=>{activeStudentId=s.id;renderSubmissions();renderQuestions();$("overridesSection").scrollIntoView({behavior:"smooth",block:"start"});};action.appendChild(review);row.appendChild(action);body.appendChild(row);
  });
 }
+$("onlyNeed").onchange=renderQuestions;
+
 function renderQuestions(){
+ previewers=[];
  const s=(data.students||[]).find(x=>x.id===activeStudentId);
- $("selectedStudent").textContent=s?`Selected: ${s.name} (${s.id}) | Submitted: ${formatTime(s.time)} | Current auto marks: ${displayCount(s.marks)}/${displayCount(s.total)} | Manual reviews: ${displayCount(s.manual)}`:"Choose a student from the submissions section to inspect their answers.";
+ $("selectedStudent").textContent=s?`Selected: ${s.name} (${s.id}) | Submitted: ${formatTime(s.time)} | Auto marks (at last regrade): ${displayCount(s.marks)}/${displayCount(s.total)} | Needing a reference: ${displayCount(s.manual)}`:"Choose a student from the submissions section to inspect their answers.";
  const box=$("questionList");box.innerHTML="";
  if(!activeStudentId){box.textContent="No student selected.";return;}
- const questions=(data.questions||[]).filter(q=>q.id===activeStudentId).sort((a,b)=>a.q-b.q);
- questions.forEach(q=>{
-  const wrap=el("div",{class:"question"});wrap.appendChild(el("strong",{},`Question ${q.q}: ${q.question}`));
-  wrap.appendChild(el("p",{class:"muted"},`Student answer: ${q.given} | Current result: ${q.result}`));
-  q.fields.forEach(f=>{
-   const old=f.override||{}, value=old.value??f.reference, rel=old.rel??f.rel??0.05, abs=old.abs??f.abs??0;
-   const row=el("div",{class:"field"});row.appendChild(el("strong",{class:"field-name"},`${f.label} [${f.key}]`));
-   const refWrap=el("div");refWrap.appendChild(el("label",{},"Accepted reference value"));
-   const v=el("input",{type:"number",step:"any",placeholder:"Reference value"});v.value=value??"";refWrap.appendChild(v);
-   const tolWrap=el("div");const tolLabel=el("label");tolLabel.append("Relative tolerance: ");const tolText=el("span",{class:"slider-value"},`${(Number(rel)*100).toFixed(1)}%`);tolLabel.appendChild(tolText);tolWrap.appendChild(tolLabel);
-   const slider=el("input",{type:"range",min:"0",max:"50",step:"0.5",value:String(Math.min(50,Math.max(0,Number(rel)*100||0)))});
-   slider.oninput=()=>{tolText.textContent=`${Number(slider.value).toFixed(1)}%`;};tolWrap.appendChild(slider);
-   const absWrap=el("div");absWrap.appendChild(el("label",{},"Absolute tolerance"));const a=el("input",{type:"number",step:"any",min:"0",placeholder:"Optional"});a.value=abs;absWrap.appendChild(a);
-   row.append(refWrap,tolWrap,absWrap);wrap.appendChild(row);
-   const save=el("button",{},"Save field override");save.onclick=async()=>{
-    if(v.value===""||!Number.isFinite(Number(v.value))){alert("Enter a valid accepted reference value first.");return;}
-    save.disabled=true;try{const d=await api({action:"saveQuestion",password,id:activeStudentId,q:q.q,field:f.key,value:v.value,rel:Number(slider.value)/100,abs:a.value||0});if(d.error)throw Error(d.error);save.textContent="Saved";}
-    catch(e){alert(e.message||"Could not save this override.");}finally{save.disabled=false;}
-   };wrap.appendChild(save);
-  });
-  box.appendChild(wrap);
- });
- if(!questions.length)box.textContent="No question records were found for this student.";
+ let questions=(data.questions||[]).filter(q=>q.id===activeStudentId).sort((a,b)=>a.q-b.q);
+ const total=questions.length; if($("onlyNeed").checked)questions=questions.filter(q=>q.needsRef);
+ questions.forEach(q=>box.appendChild(questionBlock(q)));
+ if(!total)box.textContent="No question records were found for this student.";
+ else if(!questions.length)box.textContent="No question needs a reference for this student.";
 }
-const D_LABELS={3:"Molecular weight (kg/kmol)",4:"Normal boiling point Tb (K)",5:"Critical temperature Tc (K)",6:"Critical pressure Pc (bar)",7:"Critical volume Vc (m³/kmol)",8:"Acentric factor",9:"Dipole moment (D)",10:"Ideal-gas heat of formation (kJ/mol)",11:"Liquid density at 15°C (kg/m³)",12:"Melting point (K)"};
+
+function questionBlock(q){
+ const wrap=el("div",{class:"question"});
+ wrap.appendChild(el("strong",{},`Question ${q.q}: ${q.question}`));
+ if(q.mismatch)wrap.appendChild(el("p",{class:"need"},"This stored question no longer matches the question set the server generates for this ID. It cannot be graded automatically."));
+ wrap.appendChild(el("p",{class:"muted"},`Student answer: ${q.given} | Current result: ${q.result}`));
+ if(q.range&&q.result!=="Manual")wrap.appendChild(el("p",{class:"muted"},`Accepted range at last grading: ${q.range}`));
+ const rows=[];
+ q.fields.forEach(f=>{
+  const row=el("div",{class:"field"});
+  const name=el("div");name.appendChild(el("strong",{},f.label));const auto=el("div",{class:"hint"});name.appendChild(auto);row.appendChild(name);
+  const right=el("div");const entry=el("div",{class:"entry"});
+  const v=el("input",{type:"number",step:"any",placeholder:f.computed!==null?"automatic":"simulator value"});
+  const hasUnits=(data.units[f.qty]||[]).some(u=>u.u!=="");
+  const sel=unitSelect(f.qty);let cur=sel.value;
+  if(f.override!==null)v.value=sig(fromBase(f.qty,cur,f.override,q.mw));
+  entry.appendChild(v);if(hasUnits)entry.appendChild(sel);right.appendChild(entry);
+  const prev=el("div",{class:"hint"});right.appendChild(prev);row.appendChild(right);
+  const refBase=()=>v.value!==""&&Number.isFinite(Number(v.value))?toBase(f.qty,cur,Number(v.value),q.mw):(f.override!==null?f.override:f.computed);
+  const upd=()=>{
+   auto.textContent=f.computed!==null?`Automatic reference: ${sig(fromBase(f.qty,cur,f.computed,q.mw))}${cur?" "+cur:""}`:"No automatic reference: enter the simulator value.";
+   const b=refBase();
+   if(!Number.isFinite(b)){prev.textContent="Accepted range: needs a reference value.";prev.classList.add("need");return}
+   prev.classList.remove("need");
+   const bv=f.signless?Math.abs(b):b, tol=Math.max(tolRel*Math.abs(bv),f.floor||0);
+   const lo=fromBase(f.qty,cur,bv-tol,q.mw), hi=fromBase(f.qty,cur,bv+tol,q.mw);
+   prev.textContent=`Accepted range at ±${(tolRel*100).toFixed(1)}%: ${sig(Math.min(lo,hi))} to ${sig(Math.max(lo,hi))}${cur?" "+cur:""}`;
+  };
+  v.oninput=upd;
+  sel.onchange=()=>{ // re-express what is typed in the newly chosen unit instead of silently changing its meaning
+   if(v.value!==""&&Number.isFinite(Number(v.value))){const b=toBase(f.qty,cur,Number(v.value),q.mw);cur=sel.value;v.value=sig(fromBase(f.qty,cur,b,q.mw))}else cur=sel.value;
+   upd();
+  };
+  upd();previewers.push(upd);rows.push({f,v,sel,get unit(){return cur}});wrap.appendChild(row);
+ });
+ const status=el("span",{class:"muted"});
+ const save=el("button",{},"Save reference answers");save.onclick=async()=>{
+  const fields=[];
+  for(const r of rows){
+   if(r.v.value!==""&&!Number.isFinite(Number(r.v.value))){alert(`Enter a valid number for ${r.f.label}.`);return}
+   fields.push({field:r.f.key,value:r.v.value,unit:r.unit});
+  }
+  save.disabled=true;status.textContent=" Saving…";
+  try{const d=await api({action:"saveQuestion",password,id:q.id,q:q.q,fields});if(d.error)throw Error(d.error);
+   rows.forEach(r=>{r.f.override=r.v.value!==""?toBase(r.f.qty,r.unit,Number(r.v.value),q.mw):null});
+   q.needsRef=q.fields.some(f=>f.computed===null&&f.override===null);
+   status.textContent=" Saved.";setPending(true,"Reference answers changed.");}
+  catch(e){status.textContent=" ";alert(e.message||"Could not save.");}finally{save.disabled=false}
+ };
+ const clear=el("button",{class:"secondary"},"Clear my reference answers");clear.onclick=async()=>{
+  if(!confirm("Remove the reference answers you entered for this question?"))return;
+  clear.disabled=true;
+  try{const d=await api({action:"clearQuestion",password,id:q.id,q:q.q});if(d.error)throw Error(d.error);
+   q.fields.forEach(f=>f.override=null);q.needsRef=q.fields.some(f=>f.computed===null);setPending(true,"Reference answers changed.");renderQuestions();}
+  catch(e){alert(e.message||"Could not clear.")}finally{clear.disabled=false}
+ };
+ wrap.append(save,clear,status);
+ return wrap;
+}
+
 function renderGlobals(){
  const box=$("globalList");box.innerHTML="";
  (data.components||[]).forEach(c=>{
-  const card=el("div",{class:"question"});card.appendChild(el("h3",{},c.name));
+  const det=el("details");const edited=c.values.some((v,i)=>i>=3&&v!==c.defaults[i]);
+  const sm=el("summary",{},c.name);if(edited)sm.appendChild(el("span",{class:"edited"}," (edited)"));det.appendChild(sm);
   const grid=el("div",{class:"grid"});
-  c.values.forEach((v,i)=>{
-   if(i<3)return;
-   const wrap=el("div");wrap.appendChild(el("label",{},D_LABELS[i]||`Property ${i}`));
-   const input=el("input",{type:"number",step:"any"});input.value=v;input.style.width="100%";wrap.appendChild(input);
+  c.values.forEach((stored,i)=>{
+   const m=data.globalMeta[i];if(!m)return;
+   const wrap=el("div");wrap.appendChild(el("label",{},m.label));
+   const row=el("div",{class:"entry",style:"display:flex;gap:8px"});
+   const input=el("input",{type:"number",step:"any",style:"flex:1;min-width:0"});
+   const sel=unitSelect(m.qty,m.unit);let cur=sel.value;const hasUnits=m.qty!=="none";
+   const mw=c.values[3];
+   const show=()=>{input.value=sig(fromBase(m.qty,cur,stored*m.scale,mw))};show();
+   sel.onchange=()=>{const b=toBase(m.qty,cur,Number(input.value),mw);cur=sel.value;if(Number.isFinite(b))input.value=sig(fromBase(m.qty,cur,b,mw))};
+   row.appendChild(input);if(hasUnits)row.appendChild(sel);wrap.appendChild(row);
    const save=el("button",{},"Save");save.onclick=async()=>{
-    save.disabled=true;try{const d=await api({action:"saveGlobal",password,component:c.name,index:i,value:input.value});if(d.error)throw Error(d.error);save.textContent="Saved";}catch(e){alert(e.message||"Could not save this property.");}finally{save.disabled=false;}
+    if(input.value===""||!Number.isFinite(Number(input.value))){alert("Enter a valid number.");return}
+    save.disabled=true;try{const d=await api({action:"saveGlobal",password,component:c.name,index:i,value:input.value,unit:cur});if(d.error)throw Error(d.error);
+     c.values[i]=d.stored;save.textContent="Saved";setPending(true,"Property data changed.");}
+    catch(e){alert(e.message||"Could not save this property.");}finally{save.disabled=false;}
    };wrap.appendChild(save);grid.appendChild(wrap);
   });
-  card.appendChild(grid);box.appendChild(card);
+  det.appendChild(grid);
+  const reset=el("button",{class:"secondary"},"Reset "+c.name+" to the built-in values");reset.onclick=async()=>{
+   if(!confirm("Discard every edit made to "+c.name+"?"))return;
+   try{const d=await api({action:"resetGlobal",password,component:c.name});if(d.error)throw Error(d.error);
+    const fresh=await api({action:"adminData",password});if(!fresh.error){data=fresh;render();setPending(true,"Property data changed.")}}
+   catch(e){alert(e.message||"Could not reset.")}
+  };det.appendChild(reset);box.appendChild(det);
  });
 }
-$("regradeBtn").onclick=async()=>{
- if(!confirm("Regrade every stored submission using the currently saved model answers and tolerances?"))return;
- $("regradeBtn").disabled=true;$("regradeMsg").textContent="Regrading…";
- try{const d=await api({action:"regrade",password});if(d.error)throw Error(d.error);$("regradeMsg").textContent=`Regraded ${d.students} student submissions.`;const fresh=await api({action:"adminData",password});if(!fresh.error){data=fresh;render();}}
- catch(e){$("regradeMsg").textContent=e.message||"Regrading failed.";}
- finally{$("regradeBtn").disabled=false;}
-};
+
+async function runRegrade(btn){
+ if(!confirm("Regrade every stored submission using the saved tolerance, reference answers and property data?"))return;
+ const msg=$("regradeMsg");btn.disabled=true;msg.textContent="Regrading…";$("pendingMsg").textContent="Regrading…";
+ try{const d=await api({action:"regrade",password});if(d.error)throw Error(d.error);
+  const fresh=await api({action:"adminData",password});if(!fresh.error){data=fresh;setTol(fresh.tolerance);render();}
+  msg.textContent=`Regraded ${d.students} student submissions.`;setPending(false);}
+ catch(e){msg.textContent=e.message||"Regrading failed.";$("pendingMsg").textContent=e.message||"Regrading failed.";}
+ finally{btn.disabled=false}
+}
+$("regradeBtn").onclick=()=>runRegrade($("regradeBtn"));
+$("regradeNow").onclick=()=>runRegrade($("regradeNow"));
 </script></body></html>
