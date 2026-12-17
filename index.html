@@ -100,7 +100,7 @@ async function send(nm, sid) {
     if (d.submitted) { show("m3", "This student ID has already submitted."); return }
     if (d.error) { show("m3", d.error); $("send").disabled = false; return }
     $("quiz").classList.add("hide");
-    show("m2", `Submitted. Auto-graded score: ${d.marks} / ${d.total}.` + (d.manual ? ` ${d.manual} question(s) will be marked by your instructor.` : ""));
+    show("m2", "Your answers have been submitted successfully.");
   } catch (e) { show("m3", "Submission failed. Check your connection and press Submit again."); $("send").disabled = false }
 }
 </script>
