@@ -25,7 +25,10 @@ button:disabled{opacity:.5;cursor:default}
 .tag{font-size:.85rem;color:var(--mute);margin-bottom:6px}
 .note{font-size:.9rem;color:var(--warn);margin-top:6px}
 .fine{font-size:.88rem;color:var(--mute)}
-.msg{font-weight:600;margin-top:12px}
+.msg{font-weight:600;margin-top:12px;white-space:pre-line}
+.who{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.who a{color:var(--acc);cursor:pointer}
+.bad{border-color:var(--warn)!important}
 .hide{display:none}
 </style>
 </head>
@@ -38,7 +41,7 @@ button:disabled{opacity:.5;cursor:default}
 <section class="card" id="login">
   <label for="nm">Full name</label><input class="full" id="nm" autocomplete="name">
   <label for="sid">Student ID</label><input class="full" id="sid" autocomplete="off">
-  <p class="fine">Use your real ID. You can submit once, so check your answers before sending.</p>
+  <p class="fine">Use your real ID, typed exactly as on your student card: your questions are generated from it. You can submit once, so check your answers before sending.</p>
   <button id="go">Start quiz</button>
   <div class="msg" id="m1"></div>
 </section>
@@ -48,20 +51,31 @@ button:disabled{opacity:.5;cursor:default}
 </main>
 
 <script>
-// ===== Set this after deploying Code.gs as a web app =====
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbwiz3iSLF5UZZWW-1FI7rzQsnriHum5kKcZZcJMpVFBoP2ame6xPuDpuV7bns-JADHDUw/exec";
-const DEADLINE = new Date("2026-12-24T00:00:00+02:00"); // Thursday 12:00 am, Khartoum time (also enforced by the server)
+// The deadline lives ONLY on the server (Code.gs). This page just asks for it, so the two can never disagree
+// and a wrong clock on the student's device cannot open or close the quiz.
 
 const $ = id => document.getElementById(id);
-let Q = [];
-const closed = () => new Date() >= DEADLINE;
-$("dl").textContent = "Submissions close on Wednesday 23 December 2026 at 11:59 pm (Khartoum time).";
-if (closed()) { $("login").classList.add("hide"); show("m2", "The quiz is closed. Submissions ended on Wednesday 23 December 2026."); }
-
+let Q = [], ME = {};
+const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+// accept Arabic-Indic digits, Arabic decimal mark, unicode minus and a decimal comma
+const cleanNum = s => String(s).replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6F0)
+  .replace(/\u066B/g, ".").replace(/[\u2212\u2013]/g, "-").trim().replace(",", ".");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function show(id, t) { const e = $(id); e.textContent = t; if (id === "m2") $("done").classList.remove("hide") }
-const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
 async function call(url, opt) { const r = await fetch(url, opt); return r.json() }
+
+function showClosed(d) {
+  $("login").classList.add("hide"); $("quiz").classList.add("hide");
+  show("m2", d && d.deadlineText ? "The quiz is closed. Submissions ended on " + d.deadlineText + "." : "The quiz is closed.");
+}
+(async () => {
+  try {
+    const d = await call(ENDPOINT + "?action=info");
+    if (d.deadlineText) $("dl").textContent = "Submissions close on " + d.deadlineText + ".";
+    if (d.closed) showClosed(d);
+  } catch (e) { /* the server still enforces the deadline when you press Start or Submit */ }
+})();
 
 $("go").onclick = async () => {
   const nm = $("nm").value.trim(), sid = $("sid").value.trim();
@@ -70,35 +84,68 @@ $("go").onclick = async () => {
   $("go").disabled = true; show("m1", "Loading your questions…");
   try {
     const d = await call(ENDPOINT + "?id=" + encodeURIComponent(sid));
-    if (d.closed) { show("m1", "The quiz is closed."); return }
-    if (d.submitted) { show("m1", "This student ID has already submitted."); return }
+    if (d.closed) { showClosed(d); return }
+    if (d.submitted) { show("m1", "This student ID has already submitted."); $("go").disabled = false; return }
     if (d.error) { show("m1", d.error); $("go").disabled = false; return }
-    Q = d.questions; $("login").classList.add("hide"); draw(nm, sid);
+    Q = d.questions; ME = { nm, sid }; $("login").classList.add("hide"); draw();
   } catch (e) { show("m1", "Could not reach the server. Check your connection and try again."); $("go").disabled = false }
 };
 
-function draw(nm, sid) {
-  const box = $("quiz"); box.classList.remove("hide");
-  box.innerHTML = Q.map((q, i) => `<div class="card"><div class="tag">Question ${i + 1} of ${Q.length}</div>
-    <div class="q">${esc(q.text)}</div>${q.note ? `<div class="note">${esc(q.note)}</div>` : ""}
-    ${q.fields.map(f => `<label>${esc(f.label)}</label><div class="row">
-      <input inputmode="decimal" id="v${i}_${f.k}" placeholder="Value">
-      ${f.units.length ? `<select id="u${i}_${f.k}">${f.units.map(u => `<option>${esc(u)}</option>`).join("")}</select>` : ""}</div>`).join("")}
-    </div>`).join("") + `<button id="send">Submit answers</button><div class="msg" id="m3"></div>`;
-  $("send").onclick = () => send(nm, sid);
+const draftKey = () => "simquiz:" + ME.sid.toLowerCase();
+function saveDraft() {
+  try {
+    const o = {}; $("quiz").querySelectorAll("input,select").forEach(e => { if (e.id) o[e.id] = e.value });
+    localStorage.setItem(draftKey(), JSON.stringify(o));
+  } catch (e) { /* storage unavailable: no autosave, quiz still works */ }
+}
+function loadDraft() {
+  try {
+    const o = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (!o) return;
+    Object.keys(o).forEach(k => { const e = $(k); if (e && $("quiz").contains(e)) e.value = o[k] });
+  } catch (e) { }
 }
 
-async function send(nm, sid) {
-  if (closed()) { show("m3", "The quiz is closed."); return }
-  if (!confirm("Submit now? You cannot change your answers afterwards.")) return;
-  const answers = Q.map((q, i) => { const o = {}; q.fields.forEach(f => { const u = $("u" + i + "_" + f.k);
-    o[f.k] = { v: $("v" + i + "_" + f.k).value.trim().replace(",", "."), u: u ? u.value : "" } }); return o });
+function draw() {
+  const box = $("quiz"); box.classList.remove("hide");
+  box.innerHTML = `<div class="card who"><div><strong>${esc(ME.nm)}</strong> <span class="fine">(ID ${esc(ME.sid)})</span></div>
+      <a id="back" class="fine">Wrong name or ID? Start again</a></div>` +
+    Q.map((q, i) => `<div class="card" id="c${i}"><div class="tag">Question ${i + 1} of ${Q.length}</div>
+    <div class="q">${esc(q.text)}</div>${q.note ? `<div class="note">${esc(q.note)}</div>` : ""}
+    ${q.fields.map(f => `<label for="v${i}_${f.k}">${esc(f.label)}</label><div class="row">
+      <input inputmode="decimal" id="v${i}_${f.k}" placeholder="Value" autocomplete="off">
+      ${f.units.length ? `<select id="u${i}_${f.k}" aria-label="Unit for ${esc(f.label)}"><option value="">Select unit…</option>${f.units.map(u => `<option>${esc(u)}</option>`).join("")}</select>` : ""}</div>`).join("")}
+    </div>`).join("") + `<p class="fine">Choose the unit you read from the simulator. The system converts between units for you, so you never need to convert anything by hand.</p>
+    <button id="send">Submit answers</button><div class="msg" id="m3"></div>`;
+  loadDraft();
+  box.oninput = box.onchange = saveDraft;
+  $("back").onclick = () => location.reload();
+  $("send").onclick = send;
+}
+
+function collect() {
+  return Q.map((q, i) => { const o = {}; q.fields.forEach(f => { const u = $("u" + i + "_" + f.k);
+    o[f.k] = { v: cleanNum($("v" + i + "_" + f.k).value), u: u ? u.value : "" } }); return o });
+}
+
+async function send() {
+  const answers = collect(), problems = []; let blanks = 0;
+  document.querySelectorAll(".bad").forEach(e => e.classList.remove("bad"));
+  Q.forEach((q, i) => q.fields.forEach(f => {
+    const a = answers[i][f.k], vi = $("v" + i + "_" + f.k), ui = $("u" + i + "_" + f.k);
+    if (a.v === "") { blanks++; return }
+    if (!NUM.test(a.v)) { problems.push(`Question ${i + 1}, ${f.label}: "${vi.value.trim()}" is not a plain number. Type digits only, for example 12.5 or 1.2e-3.`); vi.classList.add("bad") }
+    else if (f.units.length && !a.u) { problems.push(`Question ${i + 1}, ${f.label}: choose a unit.`); ui.classList.add("bad") }
+  }));
+  if (problems.length) { show("m3", problems.join("\n")); return }
+  const ask = (blanks ? blanks + " answer field" + (blanks > 1 ? "s are" : " is") + " blank. " : "") + "Submit now? You cannot change your answers afterwards.";
+  if (!confirm(ask)) return;
   $("send").disabled = true; show("m3", "Submitting…");
   try {
-    const d = await call(ENDPOINT, { method: "POST", body: JSON.stringify({ name: nm, id: sid, answers }) });
-    if (d.closed) { show("m3", "The quiz closed before your submission arrived."); return }
+    const d = await call(ENDPOINT, { method: "POST", body: JSON.stringify({ name: ME.nm, id: ME.sid, answers }) });
+    if (d.closed) { showClosed(d); return }
     if (d.submitted) { show("m3", "This student ID has already submitted."); return }
     if (d.error) { show("m3", d.error); $("send").disabled = false; return }
+    try { localStorage.removeItem(draftKey()) } catch (e) { }
     $("quiz").classList.add("hide");
     show("m2", "Your answers have been submitted successfully.");
   } catch (e) { show("m3", "Submission failed. Check your connection and press Submit again."); $("send").disabled = false }
