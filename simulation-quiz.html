@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation & Optimization – Properties Tutorial Quiz</title>
+<style>
+:root{--bg:#f3f6f7;--card:#fff;--ink:#14262e;--mute:#5a6e76;--line:#cfdadd;--acc:#0b6e7f;--on:#fff;--warn:#9a4b00}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c21;--card:#16282f;--ink:#e6f0f2;--mute:#93a9b0;--line:#2b4650;--acc:#4fc1d4;--on:#06222a;--warn:#f0b36b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+h1{font:600 1.7rem/1.2 Georgia,serif;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:16px}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input,select{padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:inherit}
+input.full{width:100%}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input{flex:1;min-width:110px}
+button{background:var(--acc);color:var(--on);border:0;border-radius:4px;padding:10px 18px;font:600 1rem inherit;cursor:pointer;margin-top:12px}
+button:disabled{opacity:.5;cursor:default}
+.q{font:1.1rem/1.5 Georgia,serif}
+.tag{font-size:.85rem;color:var(--mute);margin-bottom:6px}
+.note{font-size:.9rem;color:var(--warn);margin-top:6px}
+.fine{font-size:.88rem;color:var(--mute)}
+.msg{font-weight:600;margin-top:12px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Simulation & Optimization: Properties Tutorial</h1>
+<p class="sub">Chemical Engineering, University of Khartoum. Every student gets a different set of questions. Find each answer in your process simulator.</p>
+<p class="fine" id="dl"></p>
+
+<section class="card" id="login">
+  <label for="nm">Full name</label><input class="full" id="nm" autocomplete="name">
+  <label for="sid">Student ID</label><input class="full" id="sid" autocomplete="off">
+  <p class="fine">Use your real ID. You can submit once, so check your answers before sending.</p>
+  <button id="go">Start quiz</button>
+  <div class="msg" id="m1"></div>
+</section>
+
+<section id="quiz" class="hide"></section>
+<div class="card hide" id="done"><div class="msg" id="m2"></div></div>
+</main>
+
+<script>
+// ===== Set this after deploying Code.gs as a web app =====
+const ENDPOINT = "https://script.google.com/macros/s/AKfycbwiz3iSLF5UZZWW-1FI7rzQsnriHum5kKcZZcJMpVFBoP2ame6xPuDpuV7bns-JADHDUw/exec";
+const DEADLINE = new Date("2026-12-24T00:00:00+02:00"); // Thursday 12:00 am, Khartoum time (also enforced by the server)
+
+const $ = id => document.getElementById(id);
+let Q = [];
+const closed = () => new Date() >= DEADLINE;
+$("dl").textContent = "Submissions close on Wednesday 23 December 2026 at 11:59 pm (Khartoum time).";
+if (closed()) { $("login").classList.add("hide"); show("m2", "The quiz is closed. Submissions ended on Wednesday 23 December 2026."); }
+
+function show(id, t) { const e = $(id); e.textContent = t; if (id === "m2") $("done").classList.remove("hide") }
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function call(url, opt) { const r = await fetch(url, opt); return r.json() }
+
+$("go").onclick = async () => {
+  const nm = $("nm").value.trim(), sid = $("sid").value.trim();
+  if (!nm || !sid) { show("m1", "Enter both your name and student ID."); return }
+  if (ENDPOINT.startsWith("PASTE")) { show("m1", "The quiz is not connected yet. Tell your instructor."); return }
+  $("go").disabled = true; show("m1", "Loading your questions…");
+  try {
+    const d = await call(ENDPOINT + "?id=" + encodeURIComponent(sid));
+    if (d.closed) { show("m1", "The quiz is closed."); return }
+    if (d.submitted) { show("m1", "This student ID has already submitted."); return }
+    if (d.error) { show("m1", d.error); $("go").disabled = false; return }
+    Q = d.questions; $("login").classList.add("hide"); draw(nm, sid);
+  } catch (e) { show("m1", "Could not reach the server. Check your connection and try again."); $("go").disabled = false }
+};
+
+function draw(nm, sid) {
+  const box = $("quiz"); box.classList.remove("hide");
+  box.innerHTML = Q.map((q, i) => `<div class="card"><div class="tag">Question ${i + 1} of ${Q.length}</div>
+    <div class="q">${esc(q.text)}</div>${q.note ? `<div class="note">${esc(q.note)}</div>` : ""}
+    ${q.fields.map(f => `<label>${esc(f.label)}</label><div class="row">
+      <input inputmode="decimal" id="v${i}_${f.k}" placeholder="Value">
+      ${f.units.length ? `<select id="u${i}_${f.k}">${f.units.map(u => `<option>${esc(u)}</option>`).join("")}</select>` : ""}</div>`).join("")}
+    </div>`).join("") + `<button id="send">Submit answers</button><div class="msg" id="m3"></div>`;
+  $("send").onclick = () => send(nm, sid);
+}
+
+async function send(nm, sid) {
+  if (closed()) { show("m3", "The quiz is closed."); return }
+  if (!confirm("Submit now? You cannot change your answers afterwards.")) return;
+  const answers = Q.map((q, i) => { const o = {}; q.fields.forEach(f => { const u = $("u" + i + "_" + f.k);
+    o[f.k] = { v: $("v" + i + "_" + f.k).value.trim().replace(",", "."), u: u ? u.value : "" } }); return o });
+  $("send").disabled = true; show("m3", "Submitting…");
+  try {
+    const d = await call(ENDPOINT, { method: "POST", body: JSON.stringify({ name: nm, id: sid, answers }) });
+    if (d.closed) { show("m3", "The quiz closed before your submission arrived."); return }
+    if (d.submitted) { show("m3", "This student ID has already submitted."); return }
+    if (d.error) { show("m3", d.error); $("send").disabled = false; return }
+    $("quiz").classList.add("hide");
+    show("m2", `Submitted. Auto-graded score: ${d.marks} / ${d.total}.` + (d.manual ? ` ${d.manual} question(s) will be marked by your instructor.` : ""));
+  } catch (e) { show("m3", "Submission failed. Check your connection and press Submit again."); $("send").disabled = false }
+}
+</script>
+</body>
+</html>
